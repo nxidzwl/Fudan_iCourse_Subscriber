@@ -2,10 +2,14 @@ name: iCourse Check
 
 on:
   schedule:
-    # Every day at 19:36 BTC (UTC + 8)
-    # 设计这个奇怪的时间是为了避免整点时的github队列峰值，避免排队过久。
+    # 北京时间每天 19:36 检查，次日 07:17 补查。
     - cron: "36 11 * * *"
+    - cron: "17 23 * * *"
   workflow_dispatch:
+
+concurrency:
+  group: icourse-check
+  cancel-in-progress: false
 
 permissions:
   contents: write
