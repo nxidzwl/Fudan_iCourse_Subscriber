@@ -140,34 +140,33 @@ class ICourseClient:
         title = course_data.get("title", "Unknown")
         teacher = course_data.get("realname", "Unknown")
 
-        # Parse the nested sub_list: {year: {month: {day: [items]}}}
+        # Chapter-based courses may expose a flat list instead of date groups.
+        sub_list = course_data.get("origin_sub_list") or course_data.get("sub_list") or {}
+        if isinstance(sub_list, list):
+            groups = [("", sub_list)]
+        else:
+            groups = (
+                (f"{int(year):04d}-{int(month):02d}-{int(day):02d}", items)
+                for year, months in sub_list.items()
+                for month, days in months.items()
+                for day, items in days.items()
+            )
+
         lectures = []
-        sub_list = course_data.get("sub_list", {})
-        for year, months in sub_list.items():
-            for month, days in months.items():
-                for day, items in days.items():
-                    for item in items:
-                        if "id" in item:
-                            sub_title = item.get("sub_title", "")
-                            # Real lecture date is embedded in sub_title
-                            # ("2026-03-05第6-8节" → "2026-03-05"); fall back
-                            # to the server's year/month/day keys if missing.
-                            # Zero-pad the fallback so SQLite ORDER BY works.
-                            date = (
-                                _extract_date_from_sub(sub_title)
-                                or f"{int(year):04d}-{int(month):02d}-{int(day):02d}"
-                            )
-                            lectures.append(
-                                {
-                                    "sub_id": item["id"],
-                                    "sub_title": sub_title,
-                                    "lecturer_name": item.get(
-                                        "lecturer_name", ""
-                                    ),
-                                    "date": date,
-                                    "has_playback": str(item.get("playback_status")) == "1",
-                                }
-                            )
+        for fallback_date, items in groups:
+            for item in items:
+                if "id" not in item or item.get("type") == "chapter":
+                    continue
+                sub_title = item.get("sub_title") or ""
+                lectures.append(
+                    {
+                        "sub_id": item["id"],
+                        "sub_title": sub_title,
+                        "lecturer_name": item.get("lecturer_name", ""),
+                        "date": _extract_date_from_sub(sub_title) or fallback_date,
+                        "has_playback": str(item.get("playback_status")) == "1",
+                    }
+                )
 
         return {"title": title, "teacher": teacher, "lectures": lectures}
 
